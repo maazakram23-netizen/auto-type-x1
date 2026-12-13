@@ -19,6 +19,9 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Create local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
       - name: Accept licenses
         run: |
           mkdir -p $ANDROID_HOME/licenses
@@ -29,7 +32,11 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Show build log (on failure)
+        if: failure()
+        run: cat build.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
