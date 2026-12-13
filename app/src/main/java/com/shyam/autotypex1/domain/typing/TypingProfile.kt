@@ -81,12 +81,12 @@ data class TypingProfile(
          */
         val SLOW = TypingProfile(
             name = "Slow",
-            minWpm = 50,
-            maxWpm = 62,
-            jitterPercent = 15,
+            minWpm = 58,
+            maxWpm = 72,
+            jitterPercent = 10,
             typoProbability = 0.05,
-            wordDelayMs = 60L,
-            punctuationDelayMultiplier = 1.5,
+            wordDelayMs = 20L,
+            punctuationDelayMultiplier = 1.1,
             thinkingPauseProbability = 0.03,
             burstVariation = 0.10,
             correctionPauseRangeMs = 100L..200L
