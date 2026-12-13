@@ -31,12 +31,13 @@ jobs:
       - name: Build APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
-      - name: Show build log (on failure)
-        if: failure()
-        run: cat build.log
+      - name: Find APK
+        run: find . -name "*.apk" -type f
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: auto-type-x1-debug
-          path: app/build/outputs/apk/debug/app-debug.apk   
+          path: |
+            app/build/outputs/apk/
+            */build/outputs/apk/   
