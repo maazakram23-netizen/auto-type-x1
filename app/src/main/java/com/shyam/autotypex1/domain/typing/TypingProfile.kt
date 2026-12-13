@@ -1,23 +1,5 @@
 package com.shyam.autotypex1.domain.typing
 
-/**
- * Configuration model for the human-like typing engine.
- *
- * Defines all user-configurable and internal pacing parameters.
- * Clamps values to safe ranges to avoid negative delays or busy loops.
- *
- * @property name                       Human-readable profile name (e.g. "Normal", "Fast").
- * @property minWpm                     Minimum typing speed in Words Per Minute.
- * @property maxWpm                     Maximum typing speed in Words Per Minute.
- * @property jitterPercent              Log-normal timing jitter percentage (0–50%).
- * @property typoProbability            Probability of injecting an adjacent-key typo (0.0–0.2).
- * @property wordDelayMs                Base pause duration after word boundaries/spaces (in ms).
- * @property punctuationDelayMultiplier Multiplier applied after punctuation characters.
- * @property thinkingPauseProbability   Probability of hesitation/thinking pauses between words.
- * @property burstVariation             Strength of short typing burst accelerations (0.0–0.5).
- * @property correctionPauseRangeMs     Range of realization and correction pauses for typos (in ms).
- * @property enabled                    Whether this profile is active.
- */
 data class TypingProfile(
     val name: String,
     val minWpm: Int,
@@ -34,7 +16,7 @@ data class TypingProfile(
     init {
         require(name.isNotBlank()) { "Profile name cannot be blank" }
         require(minWpm > 0) { "minWpm must be > 0" }
-        require(maxWpm >= minWpm) { "maxWpm ($maxWpm) must be >= minWpm ($minWpm)" }
+        require(maxWpm >= minWpm) { "maxWpm ($maxWpm) must be >= minWpm" }
         require(jitterPercent >= 0) { "jitterPercent must be >= 0" }
         require(typoProbability in 0.0..1.0) { "typoProbability must be in 0.0..1.0" }
         require(wordDelayMs >= 0L) { "wordDelayMs must be >= 0" }
@@ -43,13 +25,10 @@ data class TypingProfile(
         require(burstVariation in 0.0..1.0) { "burstVariation must be in 0.0..1.0" }
         require(correctionPauseRangeMs.first >= 0L) { "correctionPauseRangeMs.first must be >= 0" }
         require(correctionPauseRangeMs.last >= correctionPauseRangeMs.first) {
-            "correctionPauseRangeMs.last (${correctionPauseRangeMs.last}) must be >= first (${correctionPauseRangeMs.first})"
+            "correctionPauseRangeMs.last must be >= first"
         }
     }
 
-    /**
-     * Returns a copy with all properties clamped to safe execution ranges.
-     */
     fun sanitized(): TypingProfile {
         val safeMinWpm = minWpm.coerceIn(5, 500)
         val safeMaxWpm = maxWpm.coerceIn(safeMinWpm, 500)
@@ -76,25 +55,19 @@ data class TypingProfile(
     }
 
     companion object {
-        /**
-         * Slow preset: 30–50 WPM, higher jitter and typo rate, longer pauses.
-         */
         val SLOW = TypingProfile(
             name = "Slow",
-            minWpm = 58,
-            maxWpm = 72,
+            minWpm = 50,
+            maxWpm = 53,
             jitterPercent = 10,
             typoProbability = 0.05,
-            wordDelayMs = 20L,
+            wordDelayMs = 25L,
             punctuationDelayMultiplier = 1.1,
             thinkingPauseProbability = 0.03,
             burstVariation = 0.10,
             correctionPauseRangeMs = 100L..200L
         )
 
-        /**
-         * Normal preset: 60–90 WPM, balanced human natural typing.
-         */
         val NORMAL = TypingProfile(
             name = "Normal",
             minWpm = 60,
@@ -108,9 +81,6 @@ data class TypingProfile(
             correctionPauseRangeMs = 100L..200L
         )
 
-        /**
-         * Fast preset: 110–150 WPM, proficient typist with tight pauses.
-         */
         val FAST = TypingProfile(
             name = "Fast",
             minWpm = 110,
@@ -124,9 +94,6 @@ data class TypingProfile(
             correctionPauseRangeMs = 50L..120L
         )
 
-        /**
-         * Speed Demon preset: 200–300 WPM, ultra-fast automation with minimal delays.
-         */
         val SPEED_DEMON = TypingProfile(
             name = "Speed Demon",
             minWpm = 200,
@@ -140,9 +107,6 @@ data class TypingProfile(
             correctionPauseRangeMs = 30L..80L
         )
 
-        /**
-         * Default custom profile template starting with Normal defaults.
-         */
         fun custom(
             name: String = "Custom",
             minWpm: Int = 60,
@@ -167,4 +131,4 @@ data class TypingProfile(
             correctionPauseRangeMs = correctionPauseRangeMs
         )
     }
-}
+}   
