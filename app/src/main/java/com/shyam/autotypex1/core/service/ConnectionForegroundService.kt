@@ -16,7 +16,6 @@ import com.shyam.autotypex1.MainActivity
 import com.shyam.autotypex1.R
 import com.shyam.autotypex1.domain.model.ConnectionState
 import com.shyam.autotypex1.domain.repository.BluetoothRepository
-import com.shyam.autotypex1.domain.repository.SettingsRepository
 import com.shyam.autotypex1.domain.typing.TypingController
 import com.shyam.autotypex1.domain.typing.TypingProfile
 import com.shyam.autotypex1.domain.typing.TypingProgress
@@ -38,9 +37,6 @@ class ConnectionForegroundService : Service() {
 
     @Inject
     lateinit var bluetoothRepository: BluetoothRepository
-
-    @Inject
-    lateinit var settingsRepository: SettingsRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notificationManager: NotificationManager
@@ -81,15 +77,13 @@ class ConnectionForegroundService : Service() {
                 val script = intent.getStringExtra(EXTRA_SCRIPT).orEmpty()
                 val profileName = intent.getStringExtra(EXTRA_PROFILE_NAME) ?: "Normal"
                 val seed = if (intent.hasExtra(EXTRA_SEED)) intent.getLongExtra(EXTRA_SEED, 0L) else null
-
+                val profile = when (profileName.lowercase()) {
+                    "slow" -> TypingProfile.SLOW
+                    "fast" -> TypingProfile.FAST
+                    "speed demon", "speed_demon" -> TypingProfile.SPEED_DEMON
+                    else -> TypingProfile.NORMAL
+                }
                 serviceScope.launch {
-                    val profile = when (profileName.lowercase()) {
-                        "slow" -> TypingProfile.SLOW
-                        "fast" -> TypingProfile.FAST
-                        "speed demon", "speed_demon" -> TypingProfile.SPEED_DEMON
-                        "custom" -> settingsRepository.getSettings().profile
-                        else -> TypingProfile.NORMAL
-                    }
                     typingController.startTyping(
                         script = script,
                         profile = profile,
@@ -121,7 +115,6 @@ class ConnectionForegroundService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onTaskRemoved(rootIntent: Intent?) {}
 
     override fun onDestroy() {
@@ -135,7 +128,6 @@ class ConnectionForegroundService : Service() {
     private fun observeStateChanges() {
         var lastNotifyTime = 0L
         var lastProgressPct = -1
-
         serviceScope.launch {
             combine(
                 typingController.typingState,
@@ -145,7 +137,6 @@ class ConnectionForegroundService : Service() {
                 Triple(typingState, progress, connState)
             }.collect { (typingState, progress, connState) ->
                 val deviceName = (connState as? ConnectionState.Connected)?.deviceName ?: currentDeviceName
-
                 when {
                     connState is ConnectionState.Disconnected -> {
                         val ts = typingController.typingState.value
@@ -156,41 +147,26 @@ class ConnectionForegroundService : Service() {
                         stopSelf()
                     }
                     typingState is TypingState.Preparing -> {
-                        lastNotifyTime = 0L
-                        lastProgressPct = -1
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildTypingNotification(deviceName, "Preparing...", "Starting typing session • $deviceName", 0, false)
-                        )
+                        lastNotifyTime = 0L; lastProgressPct = -1
+                        notificationManager.notify(NOTIFICATION_ID, buildTypingNotification(deviceName, "Preparing...", "Starting typing session • $deviceName", 0, false))
                     }
                     typingState is TypingState.Typing -> {
                         val now = System.currentTimeMillis()
                         val currentPct = progress.percentage.toInt()
                         if (now - lastNotifyTime >= 500L || currentPct - lastProgressPct >= 2 || lastProgressPct < 0) {
-                            lastNotifyTime = now
-                            lastProgressPct = currentPct
-                            notificationManager.notify(
-                                NOTIFICATION_ID,
-                                buildTypingNotification(deviceName, "Typing in Progress ($currentPct%)", "${progress.currentCharIndex} / ${progress.totalChars} chars • $deviceName", currentPct, false)
-                            )
+                            lastNotifyTime = now; lastProgressPct = currentPct
+                            notificationManager.notify(NOTIFICATION_ID, buildTypingNotification(deviceName, "Typing in Progress ($currentPct%)", "${progress.currentCharIndex} / ${progress.totalChars} chars • $deviceName", currentPct, false))
                         }
                     }
                     typingState is TypingState.Paused -> {
                         lastNotifyTime = 0L
                         val currentPct = progress.percentage.toInt()
                         lastProgressPct = currentPct
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildTypingNotification(deviceName, "Typing Paused ($currentPct%)", "${progress.currentCharIndex} / ${progress.totalChars} chars • $deviceName", currentPct, true)
-                        )
+                        notificationManager.notify(NOTIFICATION_ID, buildTypingNotification(deviceName, "Typing Paused ($currentPct%)", "${progress.currentCharIndex} / ${progress.totalChars} chars • $deviceName", currentPct, true))
                     }
                     connState is ConnectionState.Connected -> {
-                        lastNotifyTime = 0L
-                        lastProgressPct = -1
-                        notificationManager.notify(
-                            NOTIFICATION_ID,
-                            buildConnectedIdleNotification(deviceName)
-                        )
+                        lastNotifyTime = 0L; lastProgressPct = -1
+                        notificationManager.notify(NOTIFICATION_ID, buildConnectedIdleNotification(deviceName))
                     }
                 }
             }
@@ -212,41 +188,25 @@ class ConnectionForegroundService : Service() {
             .setContentText("Ready to type • Tap to open")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(openAppPendingIntent)
-            .setOngoing(true)
-            .setSilent(true)
-            .setProgress(0, 0, false)
-            .build()
+            .setOngoing(true).setSilent(true).setProgress(0, 0, false).build()
     }
 
     private fun buildTypingNotification(deviceName: String, title: String, text: String, progressPercent: Int, isPaused: Boolean): Notification {
         val openAppPendingIntent = createOpenAppPendingIntent()
-
         val pauseIntent = Intent(this, TypingActionReceiver::class.java).apply { action = TypingActionReceiver.ACTION_PAUSE }
         val pausePendingIntent = PendingIntent.getBroadcast(this, REQUEST_CODE_PAUSE, pauseIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         val resumeIntent = Intent(this, TypingActionReceiver::class.java).apply { action = TypingActionReceiver.ACTION_RESUME }
         val resumePendingIntent = PendingIntent.getBroadcast(this, REQUEST_CODE_RESUME, resumeIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         val stopIntent = Intent(this, TypingActionReceiver::class.java).apply { action = TypingActionReceiver.ACTION_STOP }
         val stopPendingIntent = PendingIntent.getBroadcast(this, REQUEST_CODE_STOP, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(title)
-            .setContentText(text)
+            .setContentTitle(title).setContentText(text)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentIntent(openAppPendingIntent)
-            .setOngoing(true)
-            .setSilent(true)
-            .addAction(
-                if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
-                if (isPaused) "Resume" else "Pause",
-                if (isPaused) resumePendingIntent else pausePendingIntent
-            )
+            .setOngoing(true).setSilent(true)
+            .addAction(if (isPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause, if (isPaused) "Resume" else "Pause", if (isPaused) resumePendingIntent else pausePendingIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPendingIntent)
-
-        if (progressPercent in 0..100) {
-            builder.setProgress(100, progressPercent, false)
-        }
+        if (progressPercent in 0..100) builder.setProgress(100, progressPercent, false)
         return builder.build()
     }
 
@@ -259,7 +219,6 @@ class ConnectionForegroundService : Service() {
         const val NOTIFICATION_ID = 2001
         const val CHANNEL_ID = "autotype_connection_channel"
         const val CHANNEL_NAME = "Connection Service"
-
         const val ACTION_START_CONNECTION = "com.shyam.autotypex1.action.START_CONNECTION"
         const val ACTION_STOP_CONNECTION = "com.shyam.autotypex1.action.STOP_CONNECTION"
         const val ACTION_START_TYPING = "com.shyam.autotypex1.action.START_TYPING"
@@ -267,12 +226,10 @@ class ConnectionForegroundService : Service() {
         const val ACTION_RESUME_TYPING = "com.shyam.autotypex1.action.RESUME_TYPING"
         const val ACTION_STOP_TYPING = "com.shyam.autotypex1.action.STOP_TYPING"
         const val ACTION_DISCONNECT = "com.shyam.autotypex1.action.DISCONNECT"
-
         const val EXTRA_DEVICE_NAME = "extra_device_name"
         const val EXTRA_SCRIPT = "extra_script"
         const val EXTRA_PROFILE_NAME = "extra_profile_name"
         const val EXTRA_SEED = "extra_seed"
-
         private const val REQUEST_CODE_OPEN_APP = 0
         private const val REQUEST_CODE_STOP = 1
         private const val REQUEST_CODE_PAUSE = 2
@@ -285,12 +242,10 @@ class ConnectionForegroundService : Service() {
             }
             context.startForegroundService(intent)
         }
-
         fun stopConnection(context: Context) {
             val intent = Intent(context, ConnectionForegroundService::class.java).apply { action = ACTION_STOP_CONNECTION }
             try { context.startService(intent) } catch (_: Exception) {}
         }
-
         fun startTyping(context: Context, script: String, profileName: String = "Normal", seed: Long? = null) {
             val intent = Intent(context, ConnectionForegroundService::class.java).apply {
                 action = ACTION_START_TYPING
@@ -300,17 +255,14 @@ class ConnectionForegroundService : Service() {
             }
             context.startService(intent)
         }
-
         fun pause(context: Context) {
             val intent = Intent(context, ConnectionForegroundService::class.java).apply { action = ACTION_PAUSE_TYPING }
             context.startService(intent)
         }
-
         fun resume(context: Context) {
             val intent = Intent(context, ConnectionForegroundService::class.java).apply { action = ACTION_RESUME_TYPING }
             context.startService(intent)
         }
-
         fun stop(context: Context) {
             val intent = Intent(context, ConnectionForegroundService::class.java).apply { action = ACTION_STOP_TYPING }
             context.startService(intent)
